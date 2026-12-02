@@ -5,604 +5,493 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Story Branch Mapper</title>
 <style>
-  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  html, body { margin: 0; overflow: hidden; background: #ffffff !important; color: #000000 !important; }
-  
-  /* Top Toolbar */
+  * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+  html, body {
+    margin: 0; overflow: hidden;
+    background: #ffffff; color: #000000;
+  }
   #toolbar {
     position: fixed; top: 0; left: 0; right: 0; height: 54px;
     background: #ffffff; border-bottom: 1.5px solid #000000;
-    display: flex; align-items: center; padding: 0 16px; gap: 8px; z-index: 100;
+    display: flex; align-items: center; padding: 0 12px;
+    gap: 6px; z-index: 100;
   }
   button, select {
-    background: #ffffff; color: #000000; border: 1.5px solid #000000;
-    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 14px; font-weight: 500;
+    background: #ffffff; color: #000000;
+    border: 1.5px solid #000000; padding: 6px 10px;
+    border-radius: 4px; cursor: pointer; font-size: 13px;
   }
   button:hover, select:hover { background: #f4f4f5; }
-  button.primary { background: #000000; color: #ffffff; border-color: #000000; }
-  button.primary:hover { background: #27272a; }
-  button.danger { background: #ffffff; color: #dc2626; border-color: #dc2626; }
-  button.danger:hover { background: #fef2f2; }
-  button.link-target { background: #fef08a !important; border-color: #000000 !important; font-weight: 700; }
-  
-  .divider { width: 1.5px; height: 24px; background: #000000; margin: 0 4px; }
-  .project-group { display: flex; align-items: center; gap: 6px; }
-  select#projectSelect { max-width: 180px; }
-
-  .zoom-group { display: flex; align-items: center; gap: 4px; }
-  #zoomLabel { font-size: 13px; min-width: 44px; text-align: center; color: #000000; font-weight: 600; }
-  .hint { font-size: 13px; color: #52525b; margin-left: auto; }
-
-  /* Blank Pure White Viewport & Zoomable Board */
+  button.primary { background: #000000; color: #ffffff; }
+  button.danger { color: #dc2626; border-color: #dc2626; }
+  .div { width: 1.5px; height: 22px; background: #000000; }
+  #projectSelect { max-width: 150px; }
+  #zoomLabel { font-size: 13px; min-width: 40px; text-align: center; }
+  .hint { font-size: 12px; color: #52525b; margin-left: auto; }
   #viewport {
     position: absolute; top: 54px; left: 0; right: 0; bottom: 0;
-    overflow: hidden; cursor: grab; background: #ffffff !important;
+    overflow: hidden; cursor: grab; background: #ffffff;
   }
   #viewport:active { cursor: grabbing; }
   #board {
-    position: absolute; top: 0; left: 0; width: 8000px; height: 8000px;
+    position: absolute; top: 0; left: 0;
+    width: 8000px; height: 8000px;
     transform-origin: 0 0; background: #ffffff;
   }
-  #linesLayer {
-    position: absolute; top: 0; left: 0; width: 8000px; height: 8000px;
+  #lineCanvas {
+    position: absolute; top: 0; left: 0;
     pointer-events: none; z-index: 1;
   }
-  .edge-line {
-    position: absolute; height: 2.5px; background: #000000;
-    transform-origin: 0 50%; pointer-events: none;
-  }
-  .edge-arrow {
-    position: absolute; right: -2px; top: -4.5px;
-    width: 0; height: 0;
-    border-top: 6px solid transparent;
-    border-bottom: 6px solid transparent;
-    border-left: 10px solid #000000;
-  }
-
-  /* Crisp White Boxes with Black Borders */
   .node {
-    position: absolute; width: 190px; background: #ffffff !important;
-    border: 2px solid #000000 !important; border-radius: 3px; padding: 10px;
-    cursor: grab; user-select: none; z-index: 2;
+    position: absolute; width: 190px; background: #ffffff;
+    border: 2px solid #000000; border-radius: 3px;
+    padding: 10px; cursor: grab; user-select: none; z-index: 2;
   }
-  .node:active { cursor: grabbing; }
-  .node.connecting-source { border: 3px solid #d97706 !important; background: #fffbeb !important; }
-  .node.connecting-candidate { cursor: pointer; }
-  .node.connecting-candidate:hover { background: #fef9c3 !important; }
-
-  .node-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .node.drop-hover { border: 3px solid #2563eb; background: #eff6ff; }
+  .connect-handle {
+    position: absolute; right: -9px; top: 50%;
+    transform: translateY(-50%); width: 16px; height: 16px;
+    border-radius: 50%; background: #000000;
+    border: 2px solid #ffffff; box-shadow: 0 0 0 1.5px #000;
+    cursor: crosshair; z-index: 5;
+  }
   .node-tag {
-    border: 1.5px solid #000000; background: #ffffff; color: #000000; font-weight: 700; font-size: 11px;
-    padding: 2px 6px; border-radius: 2px; letter-spacing: 0.5px;
+    display: inline-block; border: 1.5px solid #000000;
+    font-weight: 700; font-size: 11px; padding: 1px 6px;
+    margin-bottom: 6px;
   }
-  .node-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; word-wrap: break-word; color: #000000; }
-  .node-preview { font-size: 12px; color: #3f3f46; max-height: 36px; overflow: hidden; margin-bottom: 8px; }
-  .node-actions { display: flex; gap: 6px; }
-  .node-actions button { flex: 1; padding: 4px 6px; font-size: 12px; border-radius: 3px; }
-
-  /* Side Editor Panel */
+  .node-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .node-preview {
+    font-size: 12px; color: #3f3f46; max-height: 34px;
+    overflow: hidden; margin-bottom: 8px;
+  }
+  .node-actions button { width: 100%; padding: 4px; font-size: 12px; }
   #editor {
-    position: fixed; top: 54px; right: -420px; width: 400px; bottom: 0;
-    background: #ffffff; border-left: 1.5px solid #000000; padding: 20px;
-    display: flex; flex-direction: column; gap: 12px; transition: right 0.2s ease; z-index: 90;
+    position: fixed; top: 54px; right: -420px;
+    width: 380px; bottom: 0; background: #ffffff;
+    border-left: 1.5px solid #000000; padding: 18px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: right 0.2s ease; z-index: 90;
   }
   #editor.open { right: 0; }
-  label { font-size: 12px; font-weight: 700; color: #000000; text-transform: uppercase; }
-  input, textarea {
-    width: 100%; background: #ffffff; border: 1.5px solid #000000; color: #000000;
-    padding: 10px; border-radius: 3px; font-size: 14px;
+  label {
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; display: block; margin-bottom: 3px;
   }
-  textarea { flex: 1; resize: none; line-height: 1.5; }
-  .conn-list { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  input, textarea {
+    width: 100%; background: #ffffff; border: 1.5px solid #000;
+    padding: 8px; border-radius: 3px; font-size: 14px;
+  }
+  textarea { flex: 1; resize: none; line-height: 1.4; }
+  .add-row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .add-row select { flex: 1; }
+  .conn-list {
+    max-height: 100px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 5px;
+  }
   .conn-item {
-    display: flex; justify-content: space-between; align-items: center;
-    background: #ffffff; border: 1.5px solid #000000; padding: 6px 10px; border-radius: 3px; font-size: 13px;
+    display: flex; justify-content: space-between;
+    align-items: center; border: 1.5px solid #000000;
+    padding: 4px 8px; font-size: 12px;
   }
 </style>
 </head>
 <body>
-
 <div id="toolbar">
-  <div class="project-group">
-    <select id="projectSelect" onchange="switchProject(this.value)" title="Switch Adventure"></select>
-    <button onclick="createProject()" title="Start a new adventure">+ Project</button>
-    <button onclick="renameProject()" title="Rename current adventure">Rename</button>
-    <button onclick="deleteProject()" title="Delete current adventure">Delete</button>
-  </div>
-
-  <div class="divider"></div>
-
-  <button class="primary" onclick="addNode()">+ New Tack</button>
-  <button onclick="exportData()">Save File</button>
-  <button onclick="document.getElementById('fileInput').click()">Load File</button>
-  <input type="file" id="fileInput" accept=".json" style="display:none" onchange="importData(event)">
-  
-  <div class="divider"></div>
-
-  <div class="zoom-group">
-    <button onclick="changeZoom(-0.15)">−</button>
-    <span id="zoomLabel">100%</span>
-    <button onclick="changeZoom(0.15)">+</button>
-    <button onclick="resetView()">Reset</button>
-  </div>
-
-  <span class="hint" id="statusText">Drag background to pan • Scroll to zoom</span>
+  <select id="projectSelect" onchange="switchProject(this.value)"></select>
+  <button type="button" onclick="createProject()">+ Project</button>
+  <button type="button" onclick="renameProject()">Rename</button>
+  <button type="button" onclick="deleteProject()">Delete</button>
+  <div class="div"></div>
+  <button type="button" class="primary" onclick="addNode()">+ New Tack</button>
+  <button type="button" onclick="exportData()">Save File</button>
+  <button type="button" onclick="openFilePicker()">Load File</button>
+  <input type="file" id="fileInput" accept=".json"
+    style="display:none" onchange="importData(event)">
+  <div class="div"></div>
+  <button type="button" onclick="changeZoom(-0.15)">−</button>
+  <span id="zoomLabel">100%</span>
+  <button type="button" onclick="changeZoom(0.15)">+</button>
+  <button type="button" onclick="resetView()">Reset</button>
+  <span class="hint">Drag right-edge dot to connect</span>
 </div>
 
 <div id="viewport">
   <div id="board">
-    <div id="linesLayer"></div>
+    <canvas id="lineCanvas" width="8000" height="8000"></canvas>
   </div>
 </div>
 
 <div id="editor">
-  <div style="display:flex; justify-content:space-between; align-items:center;">
-    <strong style="font-size:16px;">Edit Story Tack</strong>
-    <button onclick="closeEditor()">Done</button>
+  <div style="display:flex;justify-content:space-between;">
+    <strong>Edit Story Tack</strong>
+    <button type="button" onclick="closeEditor()">Done</button>
   </div>
   <div>
-    <label>Tag / ID (e.g. A1, B2, G3)</label>
+    <label>Tag / ID</label>
     <input type="text" id="editTag" oninput="updateCurrentNode()">
   </div>
   <div>
     <label>Short Title</label>
     <input type="text" id="editTitle" oninput="updateCurrentNode()">
   </div>
-  <div style="flex:1; display:flex; flex-direction:column;">
+  <div style="flex:1;display:flex;flex-direction:column;">
     <label>Full Story Notes</label>
-    <textarea id="editNotes" placeholder="Write lengthy notes, dialogue, or choices here..." oninput="updateCurrentNode()"></textarea>
+    <textarea id="editNotes" oninput="updateCurrentNode()"></textarea>
   </div>
   <div>
-    <label>Connected To (Click × to remove line)</label>
+    <label>Connect To Another Box</label>
+    <div class="add-row">
+      <select id="connectTargetSelect"></select>
+      <button type="button" class="primary"
+        onclick="addEdgeFromDropdown()">+ Link</button>
+    </div>
     <div class="conn-list" id="editConnections"></div>
   </div>
-  <button class="danger" onclick="deleteCurrentNode()">Delete Tack</button>
+  <button type="button" class="danger"
+    onclick="deleteCurrentNode()">Delete Tack</button>
 </div>
 <script>
   function defaultBoard() {
     return {
       nodes: [
-        { id: '1', tag: 'A1', title: 'Starting Point', notes: 'The adventure begins here.', x: 120, y: 120 },
-        { id: '2', tag: 'B1', title: 'Left Path', notes: 'Leads deeper into the woods.', x: 400, y: 80 },
-        { id: '3', tag: 'B2', title: 'Right Path', notes: 'Leads toward the old cabin.', x: 400, y: 240 }
+        { id: '1', tag: 'A1', title: 'Start', notes: '', x: 100, y: 120 },
+        { id: '2', tag: 'B1', title: 'Path 1', notes: '', x: 380, y: 70 },
+        { id: '3', tag: 'B2', title: 'Path 2', notes: '', x: 380, y: 230 }
       ],
-      edges: [
-        { from: '1', to: '2' },
-        { from: '1', to: '3' }
-      ]
+      edges: [{ from: '1', to: '2' }, { from: '1', to: '3' }]
     };
   }
-
   let store = {
-    currentId: 'proj_1',
-    projects: {
-      'proj_1': { name: 'Adventure 1', data: defaultBoard() }
-    }
+    currentId: 'p1',
+    projects: { 'p1': { name: 'Adventure 1', data: defaultBoard() } }
   };
-
-  let activeNodeId = null;
-  let connectFromId = null;
-  let dragNode = null, dragOffsetX = 0, dragOffsetY = 0;
-
-  let scale = 1, panX = 0, panY = 0;
-  let isPanning = false, panStartX = 0, panStartY = 0;
+  let activeNodeId = null, dragNode = null, dragOX = 0, dragOY = 0;
+  let wiringFromId = null, wireX = 0, wireY = 0;
+  let scale = 1, panX = 0, panY = 0, isPan = false, panSX = 0, panSY = 0;
 
   const viewport = document.getElementById('viewport');
   const board = document.getElementById('board');
-  const linesLayer = document.getElementById('linesLayer');
-  const statusText = document.getElementById('statusText');
+  const canvas = document.getElementById('lineCanvas');
+  const ctx = canvas.getContext('2d');
 
-  function getState() {
-    return store.projects[store.currentId].data;
-  }
-
+  function getState() { return store.projects[store.currentId].data; }
+  function openFilePicker() { document.getElementById('fileInput').click(); }
   function loadStorage() {
-    const savedMulti = localStorage.getItem('cyoa_projects_v1');
-    if (savedMulti) {
-      store = JSON.parse(savedMulti);
-      return;
-    }
-    const oldSingle = localStorage.getItem('cyoa_board_v1');
-    if (oldSingle) {
-      store.projects['proj_1'].data = JSON.parse(oldSingle);
-      saveStorage();
-    }
+    const s = localStorage.getItem('cyoa_projects_v1');
+    if (s) { store = JSON.parse(s); return; }
+    const old = localStorage.getItem('cyoa_board_v1');
+    if (old) { store.projects['p1'].data = JSON.parse(old); saveStorage(); }
   }
-
   function saveStorage() {
     localStorage.setItem('cyoa_projects_v1', JSON.stringify(store));
   }
-
   function renderProjectSelect() {
-    const select = document.getElementById('projectSelect');
-    select.innerHTML = '';
-    Object.entries(store.projects).forEach(([id, proj]) => {
+    const sel = document.getElementById('projectSelect');
+    sel.innerHTML = '';
+    Object.entries(store.projects).forEach(([id, p]) => {
       const opt = document.createElement('option');
-      opt.value = id;
-      opt.textContent = proj.name;
+      opt.value = id; opt.textContent = p.name;
       if (id === store.currentId) opt.selected = true;
-      select.appendChild(opt);
+      sel.appendChild(opt);
     });
   }
-
   function switchProject(id) {
     if (!store.projects[id]) return;
-    store.currentId = id;
-    connectFromId = null;
-    closeEditor();
-    resetView();
-    saveStorage();
-    render();
+    store.currentId = id; closeEditor(); resetView();
+    saveStorage(); render();
   }
-
   function createProject() {
-    const name = prompt('Enter a name for the new adventure:');
+    const name = prompt('New adventure name:');
     if (!name || !name.trim()) return;
-    const id = 'proj_' + Date.now();
+    const id = 'p_' + Date.now();
     store.projects[id] = {
       name: name.trim(),
       data: {
-        nodes: [{ id: '1', tag: 'A1', title: 'Starting Point', notes: '', x: 120, y: 120 }],
+        nodes: [{ id: '1', tag: 'A1', title: 'Start', notes: '', x: 100, y: 120 }],
         edges: []
       }
     };
-    store.currentId = id;
-    connectFromId = null;
-    closeEditor();
-    resetView();
-    saveStorage();
-    renderProjectSelect();
-    render();
+    store.currentId = id; closeEditor(); resetView();
+    saveStorage(); renderProjectSelect(); render();
   }
-
   function renameProject() {
-    const current = store.projects[store.currentId];
-    const name = prompt('Rename adventure:', current.name);
+    const cur = store.projects[store.currentId];
+    const name = prompt('Rename adventure:', cur.name);
     if (!name || !name.trim()) return;
-    current.name = name.trim();
-    saveStorage();
-    renderProjectSelect();
+    cur.name = name.trim(); saveStorage(); renderProjectSelect();
   }
-
   function deleteProject() {
-    const keys = Object.keys(store.projects);
-    if (keys.length <= 1) {
-      alert('You must keep at least one project.');
-      return;
+    if (Object.keys(store.projects).length <= 1) {
+      alert('Keep at least one project.'); return;
     }
-    const current = store.projects[store.currentId];
-    if (!confirm(`Delete "${current.name}" permanently?`)) return;
+    const cur = store.projects[store.currentId];
+    if (!confirm('Delete "' + cur.name + '"?')) return;
     delete store.projects[store.currentId];
     store.currentId = Object.keys(store.projects)[0];
-    closeEditor();
-    resetView();
-    saveStorage();
-    renderProjectSelect();
-    render();
+    closeEditor(); resetView(); saveStorage();
+    renderProjectSelect(); render();
   }
-
   function applyTransform() {
-    board.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-    document.getElementById('zoomLabel').textContent = Math.round(scale * 100) + '%';
+    board.style.transform = `translate(${panX}px,${panY}px) scale(${scale})`;
+    document.getElementById('zoomLabel').textContent =
+      Math.round(scale * 100) + '%';
   }
-
-  function changeZoom(delta, centerX = window.innerWidth / 2, centerY = window.innerHeight / 2) {
-    const newScale = Math.min(1.5, Math.max(0.2, scale + delta));
-    const ratio = newScale / scale;
-    panX = centerX - (centerX - panX) * ratio;
-    panY = (centerY - 54) - ((centerY - 54) - panY) * ratio;
-    scale = newScale;
-    applyTransform();
+  function changeZoom(d, cx = innerWidth / 2, cy = innerHeight / 2) {
+    const ns = Math.min(1.5, Math.max(0.2, scale + d));
+    const r = ns / scale;
+    panX = cx - (cx - panX) * r;
+    panY = (cy - 54) - ((cy - 54) - panY) * r;
+    scale = ns; applyTransform();
   }
-
-  function resetView() {
-    scale = 1; panX = 0; panY = 0;
-    applyTransform();
-  }
+  function resetView() { scale = 1; panX = 0; panY = 0; applyTransform(); }
 
   viewport.addEventListener('wheel', (e) => {
     e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    changeZoom(delta, e.clientX, e.clientY);
+    changeZoom(e.deltaY < 0 ? 0.1 : -0.1, e.clientX, e.clientY);
   }, { passive: false });
 
   viewport.addEventListener('mousedown', (e) => {
     if (e.target.closest('.node')) return;
-    isPanning = true;
-    panStartX = e.clientX - panX;
-    panStartY = e.clientY - panY;
+    isPan = true; panSX = e.clientX - panX; panSY = e.clientY - panY;
   });
+
   function render() {
     const state = getState();
     document.querySelectorAll('.node').forEach(el => el.remove());
-
     state.nodes.forEach(node => {
       const el = document.createElement('div');
-      const isSource = String(connectFromId) === String(node.id);
-      const isCandidate = connectFromId !== null && !isSource;
-
-      el.className = 'node' + (isSource ? ' connecting-source' : '') + (isCandidate ? ' connecting-candidate' : '');
-      el.style.left = node.x + 'px';
-      el.style.top = node.y + 'px';
+      el.className = 'node';
+      el.style.left = node.x + 'px'; el.style.top = node.y + 'px';
       el.dataset.id = node.id;
 
-      const connectBtn = document.createElement('button');
-      connectBtn.type = 'button';
-      if (isSource) {
-        connectBtn.textContent = 'Cancel';
-      } else if (isCandidate) {
-        connectBtn.textContent = 'Link Here';
-        connectBtn.className = 'link-target';
-      } else {
-        connectBtn.textContent = 'Connect';
-      }
-
-      connectBtn.addEventListener('mousedown', (e) => e.stopPropagation());
-      connectBtn.addEventListener('click', (e) => {
+      const handle = document.createElement('div');
+      handle.className = 'connect-handle';
+      handle.addEventListener('mousedown', (e) => {
         e.stopPropagation();
-        if (!connectFromId) {
-          connectFromId = String(node.id);
-          statusText.textContent = 'Click "Link Here" on any box to connect...';
-          render();
-        } else if (String(connectFromId) === String(node.id)) {
-          connectFromId = null;
-          statusText.textContent = 'Drag background to pan • Scroll to zoom';
-          render();
-        } else {
-          finishConnect(String(node.id));
-        }
+        wiringFromId = String(node.id);
+        wireX = (e.clientX - panX) / scale;
+        wireY = (e.clientY - 54 - panY) / scale;
       });
 
       const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.textContent = 'Edit';
+      editBtn.type = 'button'; editBtn.textContent = 'Edit & Link';
       editBtn.addEventListener('mousedown', (e) => e.stopPropagation());
       editBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        openEditor(node.id);
+        e.stopPropagation(); openEditor(node.id);
       });
 
-      const actionsDiv = document.createElement('div');
-      actionsDiv.className = 'node-actions';
-      actionsDiv.appendChild(editBtn);
-      actionsDiv.appendChild(connectBtn);
-
-      el.innerHTML = `
-        <div class="node-header">
-          <span class="node-tag">${escapeHtml(node.tag || 'TAG')}</span>
-        </div>
-        <div class="node-title">${escapeHtml(node.title || 'Untitled')}</div>
-        <div class="node-preview">${escapeHtml(node.notes || '')}</div>
-      `;
-      el.appendChild(actionsDiv);
+      const act = document.createElement('div');
+      act.className = 'node-actions'; act.appendChild(editBtn);
+      el.innerHTML =
+        `<div class="node-tag">${esc(node.tag || 'TAG')}</div>` +
+        `<div class="node-title">${esc(node.title || 'Untitled')}</div>` +
+        `<div class="node-preview">${esc(node.notes || '')}</div>`;
+      el.appendChild(act); el.appendChild(handle);
 
       el.addEventListener('mousedown', (e) => {
-        if (e.target.tagName === 'BUTTON') return;
+        if (e.target.tagName === 'BUTTON' ||
+            e.target.classList.contains('connect-handle')) return;
         e.stopPropagation();
-        if (connectFromId !== null && String(connectFromId) !== String(node.id)) {
-          finishConnect(String(node.id));
-          return;
-        }
         dragNode = node;
-        dragOffsetX = (e.clientX - panX) / scale - node.x;
-        dragOffsetY = (e.clientY - 54 - panY) / scale - node.y;
+        dragOX = (e.clientX - panX) / scale - node.x;
+        dragOY = (e.clientY - 54 - panY) / scale - node.y;
       });
-
+      el.addEventListener('mouseenter', () => {
+        if (wiringFromId && wiringFromId !== String(node.id))
+          el.classList.add('drop-hover');
+      });
+      el.addEventListener('mouseleave', () =>
+        el.classList.remove('drop-hover'));
+      el.addEventListener('mouseup', (e) => {
+        if (wiringFromId && wiringFromId !== String(node.id)) {
+          e.stopPropagation();
+          createEdge(wiringFromId, String(node.id));
+          wiringFromId = null; el.classList.remove('drop-hover'); render();
+        }
+      });
       board.appendChild(el);
     });
-
     drawLines();
   }
-
-  function getEdgePoint(box, targetCenter) {
-    const cx = box.x + 95;
-    const cy = box.y + 58;
-    const dx = targetCenter.x - cx;
-    const dy = targetCenter.y - cy;
-    if (dx === 0 && dy === 0) return { x: cx, y: cy };
-    const halfW = 97;
-    const halfH = 60;
-    const scaleX = Math.abs(dx) > 0 ? halfW / Math.abs(dx) : Infinity;
-    const scaleY = Math.abs(dy) > 0 ? halfH / Math.abs(dy) : Infinity;
-    const t = Math.min(scaleX, scaleY);
-    return { x: cx + dx * t, y: cy + dy * t };
+  function createEdge(f, t) {
+    if (!f || !t || f === t) return;
+    const st = getState();
+    if (!st.edges.some(e => String(e.from) === f && String(e.to) === t)) {
+      st.edges.push({ from: f, to: t }); saveStorage();
+    }
   }
+  function drawArrow(x1, y1, x2, y2, prev) {
+    ctx.beginPath(); ctx.moveTo(x1, y1);
+    const dx = Math.abs(x2 - x1) * 0.45;
+    ctx.bezierCurveTo(x1 + dx, y1, x2 - dx, y2, x2, y2);
+    ctx.strokeStyle = prev ? '#2563eb' : '#000000';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash(prev ? [6, 4] : []); ctx.stroke();
 
+    const a = Math.atan2(y2 - y1, x2 - x1), hl = 11;
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(a - 0.5), y2 - hl * Math.sin(a - 0.5));
+    ctx.lineTo(x2 - hl * Math.cos(a + 0.5), y2 - hl * Math.sin(a + 0.5));
+    ctx.closePath();
+    ctx.fillStyle = prev ? '#2563eb' : '#000000'; ctx.fill();
+  }
   function drawLines() {
-    const state = getState();
-    linesLayer.innerHTML = '';
-
-    state.edges.forEach(edge => {
-      const from = state.nodes.find(n => String(n.id) === String(edge.from));
-      const to = state.nodes.find(n => String(n.id) === String(edge.to));
-      if (!from || !to) return;
-
-      const start = getEdgePoint(from, { x: to.x + 95, y: to.y + 58 });
-      const end = getEdgePoint(to, { x: from.x + 95, y: from.y + 58 });
-
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
-      const length = Math.hypot(dx, dy);
-      const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-
-      const line = document.createElement('div');
-      line.className = 'edge-line';
-      line.style.left = start.x + 'px';
-      line.style.top = start.y + 'px';
-      line.style.width = length + 'px';
-      line.style.transform = `rotate(${angle}deg)`;
-
-      const arrow = document.createElement('div');
-      arrow.className = 'edge-arrow';
-      line.appendChild(arrow);
-
-      linesLayer.appendChild(line);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const st = getState();
+    st.edges.forEach(e => {
+      const f = st.nodes.find(n => String(n.id) === String(e.from));
+      const t = st.nodes.find(n => String(n.id) === String(e.to));
+      if (!f || !t) return;
+      const fe = document.querySelector(`.node[data-id="${f.id}"]`);
+      const te = document.querySelector(`.node[data-id="${t.id}"]`);
+      drawArrow(f.x + 190, f.y + (fe ? fe.offsetHeight : 110) / 2,
+        t.x, t.y + (te ? te.offsetHeight : 110) / 2, false);
     });
+    if (wiringFromId) {
+      const f = st.nodes.find(n => String(n.id) === String(wiringFromId));
+      if (f) {
+        const fe = document.querySelector(`.node[data-id="${f.id}"]`);
+        drawArrow(f.x + 190, f.y + (fe ? fe.offsetHeight : 110) / 2,
+          wireX, wireY, true);
+      }
+    }
   }
-
   window.addEventListener('mousemove', (e) => {
-    if (isPanning) {
-      panX = e.clientX - panStartX;
-      panY = e.clientY - panStartY;
-      applyTransform();
-      return;
+    if (isPan) {
+      panX = e.clientX - panSX; panY = e.clientY - panSY;
+      applyTransform(); return;
+    }
+    if (wiringFromId) {
+      wireX = (e.clientX - panX) / scale;
+      wireY = (e.clientY - 54 - panY) / scale;
+      drawLines(); return;
     }
     if (!dragNode) return;
-    dragNode.x = Math.max(0, (e.clientX - panX) / scale - dragOffsetX);
-    dragNode.y = Math.max(0, (e.clientY - 54 - panY) / scale - dragOffsetY);
+    dragNode.x = Math.max(0, (e.clientX - panX) / scale - dragOX);
+    dragNode.y = Math.max(0, (e.clientY - 54 - panY) / scale - dragOY);
     const el = document.querySelector(`.node[data-id="${dragNode.id}"]`);
-    if (el) {
-      el.style.left = dragNode.x + 'px';
-      el.style.top = dragNode.y + 'px';
-    }
+    if (el) { el.style.left = dragNode.x + 'px'; el.style.top = dragNode.y + 'px'; }
     drawLines();
   });
-
   window.addEventListener('mouseup', () => {
-    isPanning = false;
-    if (dragNode) {
-      dragNode = null;
-      saveStorage();
+    isPan = false;
+    if (wiringFromId) {
+      wiringFromId = null;
+      document.querySelectorAll('.drop-hover').forEach(el =>
+        el.classList.remove('drop-hover'));
+      drawLines();
     }
+    if (dragNode) { dragNode = null; saveStorage(); }
   });
-
   function addNode() {
-    const state = getState();
-    const id = String(Date.now());
-    const newNode = {
-      id,
-      tag: 'NEW',
-      title: 'New Scene',
-      notes: '',
+    const st = getState(), id = String(Date.now());
+    st.nodes.push({
+      id, tag: 'NEW', title: 'New Scene', notes: '',
       x: Math.max(40, (150 - panX) / scale),
       y: Math.max(40, (120 - panY) / scale)
-    };
-    state.nodes.push(newNode);
-    saveStorage();
-    render();
-    openEditor(id);
+    });
+    saveStorage(); render(); openEditor(id);
   }
-
-  function finishConnect(toId) {
-    const state = getState();
-    const exists = state.edges.some(edge => String(edge.from) === String(connectFromId) && String(edge.to) === String(toId));
-    if (!exists) {
-      state.edges.push({ from: String(connectFromId), to: String(toId) });
-      saveStorage();
-    }
-    connectFromId = null;
-    statusText.textContent = 'Drag background to pan • Scroll to zoom';
-    render();
-  }
-
   function openEditor(id) {
-    const state = getState();
     activeNodeId = String(id);
-    const node = state.nodes.find(n => String(n.id) === String(id));
+    const node = getState().nodes.find(n => String(n.id) === activeNodeId);
     if (!node) return;
-
     document.getElementById('editTag').value = node.tag;
     document.getElementById('editTitle').value = node.title;
     document.getElementById('editNotes').value = node.notes;
-    renderConnectionsList();
+    renderConnList();
     document.getElementById('editor').classList.add('open');
   }
-
   function closeEditor() {
     activeNodeId = null;
     document.getElementById('editor').classList.remove('open');
   }
-
   function updateCurrentNode() {
-    const state = getState();
-    const node = state.nodes.find(n => String(n.id) === String(activeNodeId));
+    const node = getState().nodes.find(n => String(n.id) === activeNodeId);
     if (!node) return;
     node.tag = document.getElementById('editTag').value;
     node.title = document.getElementById('editTitle').value;
     node.notes = document.getElementById('editNotes').value;
-    saveStorage();
-    render();
+    saveStorage(); render(); renderConnList();
   }
-
-  function renderConnectionsList() {
-    const state = getState();
+  function addEdgeFromDropdown() {
+    const sel = document.getElementById('connectTargetSelect');
+    if (!activeNodeId || !sel.value) return;
+    createEdge(activeNodeId, sel.value); renderConnList(); render();
+  }
+  function renderConnList() {
+    const st = getState();
+    const sel = document.getElementById('connectTargetSelect');
+    sel.innerHTML = '';
+    const others = st.nodes.filter(n => String(n.id) !== activeNodeId);
+    if (!others.length) {
+      sel.innerHTML = '<option value="">No other boxes</option>';
+    } else {
+      others.forEach(n => {
+        const o = document.createElement('option');
+        o.value = n.id; o.textContent = `${n.tag} — ${n.title}`;
+        sel.appendChild(o);
+      });
+    }
     const list = document.getElementById('editConnections');
     list.innerHTML = '';
-    const outgoing = state.edges.filter(e => String(e.from) === String(activeNodeId));
-    if (outgoing.length === 0) {
-      list.innerHTML = '<div style="font-size:12px; color:#52525b;">No outgoing lines yet.</div>';
+    const out = st.edges.filter(e => String(e.from) === activeNodeId);
+    if (!out.length) {
+      list.innerHTML = '<div style="font-size:12px;">No lines yet.</div>';
       return;
     }
-    outgoing.forEach(edge => {
-      const target = state.nodes.find(n => String(n.id) === String(edge.to));
-      if (!target) return;
-      const item = document.createElement('div');
-      item.className = 'conn-item';
-      item.innerHTML = `
-        <span>→ <strong>${escapeHtml(target.tag)}</strong>: ${escapeHtml(target.title)}</span>
-        <button type="button" style="padding:2px 8px;" onclick="removeEdge('${edge.from}', '${edge.to}')">×</button>
-      `;
-      list.appendChild(item);
+    out.forEach(e => {
+      const t = st.nodes.find(n => String(n.id) === String(e.to));
+      if (!t) return;
+      const d = document.createElement('div');
+      d.className = 'conn-item';
+      d.innerHTML = `<span>→ <b>${esc(t.tag)}</b>: ${esc(t.title)}</span>` +
+        `<button type="button" onclick="removeEdge('${e.from}','${e.to}')">×</button>`;
+      list.appendChild(d);
     });
   }
-
-  function removeEdge(from, to) {
-    const state = getState();
-    state.edges = state.edges.filter(e => !(String(e.from) === String(from) && String(e.to) === String(to)));
-    saveStorage();
-    renderConnectionsList();
-    render();
+  function removeEdge(f, t) {
+    const st = getState();
+    st.edges = st.edges.filter(e =>
+      !(String(e.from) === String(f) && String(e.to) === String(t)));
+    saveStorage(); renderConnList(); render();
   }
-
   function deleteCurrentNode() {
     if (!activeNodeId) return;
-    const state = getState();
-    state.nodes = state.nodes.filter(n => String(n.id) !== String(activeNodeId));
-    state.edges = state.edges.filter(e => String(e.from) !== String(activeNodeId) && String(e.to) !== String(activeNodeId));
-    saveStorage();
-    closeEditor();
-    render();
+    const st = getState();
+    st.nodes = st.nodes.filter(n => String(n.id) !== activeNodeId);
+    st.edges = st.edges.filter(e =>
+      String(e.from) !== activeNodeId && String(e.to) !== activeNodeId);
+    saveStorage(); closeEditor(); render();
   }
-
   function exportData() {
-    const current = store.projects[store.currentId];
-    const safeName = current.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const blob = new Blob([JSON.stringify(current.data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
+    const cur = store.projects[store.currentId];
+    const sn = cur.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const b = new Blob([JSON.stringify(cur.data, null, 2)],
+      { type: 'application/json' });
     const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeName || 'story-map'}.json`;
-    a.click();
+    a.href = URL.createObjectURL(b);
+    a.download = (sn || 'story-map') + '.json'; a.click();
   }
-
   function importData(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => {
       try {
-        const parsed = JSON.parse(ev.target.result);
-        if (!parsed.nodes || !parsed.edges) throw new Error();
-        store.projects[store.currentId].data = parsed;
-        saveStorage();
-        closeEditor();
-        render();
-      } catch (err) {
-        alert('Invalid save file.');
-      }
+        const p = JSON.parse(ev.target.result);
+        if (!p.nodes || !p.edges) throw new Error();
+        store.projects[store.currentId].data = p;
+        saveStorage(); closeEditor(); render();
+      } catch (err) { alert('Invalid save file.'); }
     };
-    reader.readAsText(file);
-    e.target.value = '';
+    r.readAsText(f); e.target.value = '';
   }
-
-  function escapeHtml(str) {
-    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, m =>
+      ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   }
-
-  loadStorage();
-  renderProjectSelect();
-  applyTransform();
-  render();
+  loadStorage(); renderProjectSelect(); applyTransform(); render();
 </script>
 </body>
 </html>
