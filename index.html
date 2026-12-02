@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Story Branch Mapper</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; overflow: hidden; background: #141416; color: #f4f4f5; }
+  
+  /* Top Toolbar */
+  #toolbar {
+    position: fixed; top: 0; left: 0; right: 0; height: 54px;
+    background: #1f1f23; border-bottom: 1px solid #323238;
+    display: flex; align-items: center; padding: 0 16px; gap: 8px; z-index: 100;
+  }
+  button, select {
+    background: #2c2c32; color: #fff; border: 1px solid #45454f;
+    padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500;
+  }
+  button:hover, select:hover { background: #3f3f46; }
+  button.primary { background: #2563eb; border-color: #3b82f6; }
+  button.primary:hover { background: #1d4ed8; }
+  button.danger { background: #991b1b; border-color: #b91c1c; }
+  button.danger:hover { background: #7f1d1d; }
+  
+  .divider { width: 1px; height: 24px; background: #323238; margin: 0 4px; }
+  .project-group { display: flex; align-items: center; gap: 6px; }
+  select#projectSelect { max-width: 180px; }
+
+  .zoom-group { display: flex; align-items: center; gap: 4px; }
+  #zoomLabel { font-size: 13px; min-width: 44px; text-align: center; color: #e4e4e7; }
+  .hint { font-size: 13px; color: #8e8e98; margin-left: auto; }
+
+  /* Blank Viewport & Zoomable Board */
+  #viewport {
+    position: absolute; top: 54px; left: 0; right: 0; bottom: 0;
+    overflow: hidden; cursor: grab; background: #141416;
+  }
+  #viewport:active { cursor: grabbing; }
+  #board {
+    position: absolute; top: 0; left: 0; width: 8000px; height: 8000px;
+    transform-origin: 0 0;
+  }
+  svg#lines { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  /* Neat Outlined Story Tack Cards */
+  .node {
+    position: absolute; width: 190px; background: #1c1c20;
+    border: 1.5px solid #71717a; border-radius: 4px; padding: 10px;
+    cursor: grab; user-select: none;
+  }
+  .node:hover { border-color: #a1a1aa; }
+  .node:active { cursor: grabbing; }
+  .node.connecting-source { border: 2px solid #f59e0b; }
+  .node-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .node-tag {
+    border: 1px solid #52525b; color: #93c5fd; font-weight: 700; font-size: 11px;
+    padding: 2px 6px; border-radius: 3px; letter-spacing: 0.5px;
+  }
+  .node-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; word-wrap: break-word; }
+  .node-preview { font-size: 12px; color: #9ca3af; max-height: 36px; overflow: hidden; margin-bottom: 8px; }
+  .node-actions { display: flex; gap: 6px; }
+  .node-actions button { flex: 1; padding: 4px 6px; font-size: 12px; border-radius: 4px; }
+
+  /* Side Editor Panel */
+  #editor {
+    position: fixed; top: 54px; right: -420px; width: 400px; bottom: 0;
+    background: #1f1f23; border-left: 1px solid #323238; padding: 20px;
+    display: flex; flex-direction: column; gap: 12px; transition: right 0.2s ease; z-index: 90;
+  }
+  #editor.open { right: 0; }
+  label { font-size: 12px; font-weight: 600; color: #a1a1aa; text-transform: uppercase; }
+  input, textarea {
+    width: 100%; background: #141416; border: 1px solid #3f3f46; color: #fff;
+    padding: 10px; border-radius: 4px; font-size: 14px;
+  }
+  textarea { flex: 1; resize: none; line-height: 1.5; }
+  .conn-list { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .conn-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #141416; border: 1px solid #2c2c32; padding: 6px 10px; border-radius: 4px; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <div class="project-group">
+    <select id="projectSelect" onchange="switchProject(this.value)" title="Switch Adventure"></select>
+    <button onclick="createProject()" title="Start a new adventure">+ Project</button>
+    <button onclick="renameProject()" title="Rename current adventure">Rename</button>
+    <button onclick="deleteProject()" title="Delete current adventure">Delete</button>
+  </div>
+
+  <div class="divider"></div>
+
+  <button class="primary" onclick="addNode()">+ New Tack</button>
+  <button onclick="exportData()">Save File</button>
+  <button onclick="document.getElementById('fileInput').click()">Load File</button>
+  <input type="file" id="fileInput" accept=".json" style="display:none" onchange="importData(event)">
+  
+  <div class="divider"></div>
+
+  <div class="zoom-group">
+    <button onclick="changeZoom(-0.15)">−</button>
+    <span id="zoomLabel">100%</span>
+    <button onclick="changeZoom(0.15)">+</button>
+    <button onclick="resetView()">Reset</button>
+  </div>
+
+  <span class="hint" id="statusText">Drag background to pan • Scroll to zoom</span>
+</div>
+
+<div id="viewport">
+  <div id="board">
+    <svg id="lines">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#71717a" />
+        </marker>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<div id="editor">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <strong style="font-size:16px;">Edit Story Tack</strong>
+    <button onclick="closeEditor()">Done</button>
+  </div>
+  <div>
+    <label>Tag / ID (e.g. A1, B2, G3)</label>
+    <input type="text" id="editTag" oninput="updateCurrentNode()">
+  </div>
+  <div>
+    <label>Short Title</label>
+    <input type="text" id="editTitle" oninput="updateCurrentNode()">
+  </div>
+  <div style="flex:1; display:flex; flex-direction:column;">
+    <label>Full Story Notes</label>
+    <textarea id="editNotes" placeholder="Write lengthy notes, dialogue, or choices here..." oninput="updateCurrentNode()"></textarea>
+  </div>
+  <div>
+    <label>Connected To (Click × to remove line)</label>
+    <div class="conn-list" id="editConnections"></div>
+  </div>
+  <button class="danger" onclick="deleteCurrentNode()">Delete Tack</button>
+</div>
+<script>
+  function defaultBoard() {
+    return {
+      nodes: [
+        { id: '1', tag: 'A1', title: 'Starting Point', notes: 'The adventure begins here.', x: 120, y: 120 },
+        { id: '2', tag: 'B1', title: 'Left Path', notes: 'Leads deeper into the woods.', x: 400, y: 80 },
+        { id: '3', tag: 'B2', title: 'Right Path', notes: 'Leads toward the old cabin.', x: 400, y: 240 }
+      ],
+      edges: [
+        { from: '1', to: '2' },
+        { from: '1', to: '3' }
+      ]
+    };
+  }
+
+  let store = {
+    currentId: 'proj_1',
+    projects: {
+      'proj_1': { name: 'Adventure 1', data: defaultBoard() }
+    }
+  };
+
+  let activeNodeId = null;
+  let connectFromId = null;
+  let dragNode = null, dragOffsetX = 0, dragOffsetY = 0;
+
+  let scale = 1, panX = 0, panY = 0;
+  let isPanning = false, panStartX = 0, panStartY = 0;
+
+  const viewport = document.getElementById('viewport');
+  const board = document.getElementById('board');
+  const svg = document.getElementById('lines');
+  const statusText = document.getElementById('statusText');
+
+  function getState() {
+    return store.projects[store.currentId].data;
+  }
+
+  function loadStorage() {
+    const savedMulti = localStorage.getItem('cyoa_projects_v1');
+    if (savedMulti) {
+      store = JSON.parse(savedMulti);
+      return;
+    }
+    const oldSingle = localStorage.getItem('cyoa_board_v1');
+    if (oldSingle) {
+      store.projects['proj_1'].data = JSON.parse(oldSingle);
+      saveStorage();
+    }
+  }
+
+  function saveStorage() {
+    localStorage.setItem('cyoa_projects_v1', JSON.stringify(store));
+  }
+
+  function renderProjectSelect() {
+    const select = document.getElementById('projectSelect');
+    select.innerHTML = '';
+    Object.entries(store.projects).forEach(([id, proj]) => {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = proj.name;
+      if (id === store.currentId) opt.selected = true;
+      select.appendChild(opt);
+    });
+  }
+
+  function switchProject(id) {
+    if (!store.projects[id]) return;
+    store.currentId = id;
+    connectFromId = null;
+    closeEditor();
+    resetView();
+    saveStorage();
+    render();
+  }
+
+  function createProject() {
+    const name = prompt('Enter a name for the new adventure:');
+    if (!name || !name.trim()) return;
+    const id = 'proj_' + Date.now();
+    store.projects[id] = {
+      name: name.trim(),
+      data: {
+        nodes: [{ id: '1', tag: 'A1', title: 'Starting Point', notes: '', x: 120, y: 120 }],
+        edges: []
+      }
+    };
+    store.currentId = id;
+    connectFromId = null;
+    closeEditor();
+    resetView();
+    saveStorage();
+    renderProjectSelect();
+    render();
+  }
+
+  function renameProject() {
+    const current = store.projects[store.currentId];
+    const name = prompt('Rename adventure:', current.name);
+    if (!name || !name.trim()) return;
+    current.name = name.trim();
+    saveStorage();
+    renderProjectSelect();
+  }
+
+  function deleteProject() {
+    const keys = Object.keys(store.projects);
+    if (keys.length <= 1) {
+      alert('You must keep at least one project.');
+      return;
+    }
+    const current = store.projects[store.currentId];
+    if (!confirm(`Delete "${current.name}" permanently?`)) return;
+    delete store.projects[store.currentId];
+    store.currentId = Object.keys(store.projects)[0];
+    closeEditor();
+    resetView();
+    saveStorage();
+    renderProjectSelect();
+    render();
+  }
+
+  function applyTransform() {
+    board.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    document.getElementById('zoomLabel').textContent = Math.round(scale * 100) + '%';
+  }
+
+  function changeZoom(delta, centerX = window.innerWidth / 2, centerY = window.innerHeight / 2) {
+    const newScale = Math.min(1.5, Math.max(0.2, scale + delta));
+    const ratio = newScale / scale;
+    panX = centerX - (centerX - panX) * ratio;
+    panY = (centerY - 54) - ((centerY - 54) - panY) * ratio;
+    scale = newScale;
+    applyTransform();
+  }
+
+  function resetView() {
+    scale = 1; panX = 0; panY = 0;
+    applyTransform();
+  }
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.1 : -0.1;
+    changeZoom(delta, e.clientX, e.clientY);
+  }, { passive: false });
+
+  viewport.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.node')) return;
+    isPanning = true;
+    panStartX = e.clientX - panX;
+    panStartY = e.clientY - panY;
+  });
+  function render() {
+    const state = getState();
+    document.querySelectorAll('.node').forEach(el => el.remove());
+
+    state.nodes.forEach(node => {
+      const el = document.createElement('div');
+      el.className = 'node' + (connectFromId === node.id ? ' connecting-source' : '');
+      el.style.left = node.x + 'px';
+      el.style.top = node.y + 'px';
+      el.dataset.id = node.id;
+
+      el.innerHTML = `
+        <div class="node-header">
+          <span class="node-tag">${escapeHtml(node.tag || 'TAG')}</span>
+        </div>
+        <div class="node-title">${escapeHtml(node.title || 'Untitled')}</div>
+        <div class="node-preview">${escapeHtml(node.notes || '')}</div>
+        <div class="node-actions">
+          <button onclick="openEditor('${node.id}', event)">Edit</button>
+          <button onclick="startConnect('${node.id}', event)">${connectFromId === node.id ? 'Cancel' : 'Connect'}</button>
+        </div>
+      `;
+
+      el.addEventListener('mousedown', (e) => {
+        if (e.target.tagName === 'BUTTON') return;
+        e.stopPropagation();
+        if (connectFromId && connectFromId !== node.id) {
+          finishConnect(node.id);
+          return;
+        }
+        dragNode = node;
+        dragOffsetX = (e.clientX - panX) / scale - node.x;
+        dragOffsetY = (e.clientY - 54 - panY) / scale - node.y;
+      });
+
+      board.appendChild(el);
+    });
+
+    drawLines();
+  }
+
+  function drawLines() {
+    const state = getState();
+    const defs = svg.querySelector('defs').outerHTML;
+    svg.innerHTML = defs;
+
+    state.edges.forEach(edge => {
+      const from = state.nodes.find(n => n.id === edge.from);
+      const to = state.nodes.find(n => n.id === edge.to);
+      if (!from || !to) return;
+
+      const x1 = from.x + 95, y1 = from.y + 55;
+      const x2 = to.x + 95, y2 = to.y + 55;
+      const dx = Math.abs(x2 - x1) * 0.4;
+
+      const path = document.createElementNS('http://w3.org', 'path');
+      path.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
+      path.setAttribute('stroke', '#71717a');
+      path.setAttribute('stroke-width', '2');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('marker-end', 'url(#arrow)');
+      svg.appendChild(path);
+    });
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (isPanning) {
+      panX = e.clientX - panStartX;
+      panY = e.clientY - panStartY;
+      applyTransform();
+      return;
+    }
+    if (!dragNode) return;
+    dragNode.x = Math.max(0, (e.clientX - panX) / scale - dragOffsetX);
+    dragNode.y = Math.max(0, (e.clientY - 54 - panY) / scale - dragOffsetY);
+    const el = document.querySelector(`.node[data-id="${dragNode.id}"]`);
+    if (el) {
+      el.style.left = dragNode.x + 'px';
+      el.style.top = dragNode.y + 'px';
+    }
+    drawLines();
+  });
+
+  window.addEventListener('mouseup', () => {
+    isPanning = false;
+    if (dragNode) {
+      dragNode = null;
+      saveStorage();
+    }
+  });
+
+  function addNode() {
+    const state = getState();
+    const id = Date.now().toString();
+    const newNode = {
+      id,
+      tag: 'NEW',
+      title: 'New Scene',
+      notes: '',
+      x: Math.max(40, (150 - panX) / scale),
+      y: Math.max(40, (120 - panY) / scale)
+    };
+    state.nodes.push(newNode);
+    saveStorage();
+    render();
+    openEditor(id);
+  }
+
+  function startConnect(id, e) {
+    e.stopPropagation();
+    if (connectFromId === id) {
+      connectFromId = null;
+      statusText.textContent = 'Drag background to pan • Scroll to zoom';
+    } else {
+      connectFromId = id;
+      statusText.textContent = 'Now click on the destination tack to draw the line...';
+    }
+    render();
+  }
+
+  function finishConnect(toId) {
+    const state = getState();
+    const exists = state.edges.some(edge => edge.from === connectFromId && edge.to === toId);
+    if (!exists) {
+      state.edges.push({ from: connectFromId, to: toId });
+      saveStorage();
+    }
+    connectFromId = null;
+    statusText.textContent = 'Drag background to pan • Scroll to zoom';
+    render();
+  }
+
+  function openEditor(id, e) {
+    if (e) e.stopPropagation();
+    const state = getState();
+    activeNodeId = id;
+    const node = state.nodes.find(n => n.id === id);
+    if (!node) return;
+
+    document.getElementById('editTag').value = node.tag;
+    document.getElementById('editTitle').value = node.title;
+    document.getElementById('editNotes').value = node.notes;
+    renderConnectionsList();
+    document.getElementById('editor').classList.add('open');
+  }
+
+  function closeEditor() {
+    activeNodeId = null;
+    document.getElementById('editor').classList.remove('open');
+  }
+
+  function updateCurrentNode() {
+    const state = getState();
+    const node = state.nodes.find(n => n.id === activeNodeId);
+    if (!node) return;
+    node.tag = document.getElementById('editTag').value;
+    node.title = document.getElementById('editTitle').value;
+    node.notes = document.getElementById('editNotes').value;
+    saveStorage();
+    render();
+  }
+
+  function renderConnectionsList() {
+    const state = getState();
+    const list = document.getElementById('editConnections');
+    list.innerHTML = '';
+    const outgoing = state.edges.filter(e => e.from === activeNodeId);
+    if (outgoing.length === 0) {
+      list.innerHTML = '<div style="font-size:12px; color:#71717a;">No outgoing lines yet.</div>';
+      return;
+    }
+    outgoing.forEach(edge => {
+      const target = state.nodes.find(n => n.id === edge.to);
+      if (!target) return;
+      const item = document.createElement('div');
+      item.className = 'conn-item';
+      item.innerHTML = `
+        <span>→ <strong>${escapeHtml(target.tag)}</strong>: ${escapeHtml(target.title)}</span>
+        <button style="padding:2px 8px;" onclick="removeEdge('${edge.from}', '${edge.to}')">×</button>
+      `;
+      list.appendChild(item);
+    });
+  }
+
+  function removeEdge(from, to) {
+    const state = getState();
+    state.edges = state.edges.filter(e => !(e.from === from && e.to === to));
+    saveStorage();
+    renderConnectionsList();
+    render();
+  }
+
+  function deleteCurrentNode() {
+    if (!activeNodeId) return;
+    const state = getState();
+    state.nodes = state.nodes.filter(n => n.id !== activeNodeId);
+    state.edges = state.edges.filter(e => e.from !== activeNodeId && e.to !== activeNodeId);
+    saveStorage();
+    closeEditor();
+    render();
+  }
+
+  function exportData() {
+    const current = store.projects[store.currentId];
+    const safeName = current.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const blob = new Blob([JSON.stringify(current.data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName || 'story-map'}.json`;
+    a.click();
+  }
+
+  function importData(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target.result);
+        if (!parsed.nodes || !parsed.edges) throw new Error();
+        store.projects[store.currentId].data = parsed;
+        saveStorage();
+        closeEditor();
+        render();
+      } catch (err) {
+        alert('Invalid save file.');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  loadStorage();
+  renderProjectSelect();
+  applyTransform();
+  render();
+</script>
+</body>
+</html>
