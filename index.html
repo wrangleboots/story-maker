@@ -304,26 +304,60 @@
     panStartX = e.clientX - panX;
     panStartY = e.clientY - panY;
   });
-  function render() {
+    function render() {
     const state = getState();
     document.querySelectorAll('.node').forEach(el => el.remove());
 
     state.nodes.forEach(node => {
       const el = document.createElement('div');
-      const isSource = connectFromId === node.id;
-      const isCandidate = connectFromId && !isSource;
+      const isSource = String(connectFromId) === String(node.id);
+      const isCandidate = connectFromId !== null && !isSource;
 
       el.className = 'node' + (isSource ? ' connecting-source' : '') + (isCandidate ? ' connecting-candidate' : '');
       el.style.left = node.x + 'px';
       el.style.top = node.y + 'px';
       el.dataset.id = node.id;
 
-      let connectBtnHtml = `<button onclick="handleConnectClick('${node.id}', event)">Connect</button>`;
+      let connectBtn = document.createElement('button');
+      connectBtn.type = 'button';
       if (isSource) {
-        connectBtnHtml = `<button onclick="handleConnectClick('${node.id}', event)">Cancel</button>`;
+        connectBtn.textContent = 'Cancel';
       } else if (isCandidate) {
-        connectBtnHtml = `<button class="link-target" onclick="handleConnectClick('${node.id}', event)">Link Here</button>`;
+        connectBtn.textContent = 'Link Here';
+        connectBtn.className = 'link-target';
+      } else {
+        connectBtn.textContent = 'Connect';
       }
+
+      connectBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      connectBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!connectFromId) {
+          connectFromId = String(node.id);
+          statusText.textContent = 'Click "Link Here" on any box to connect...';
+          render();
+        } else if (String(connectFromId) === String(node.id)) {
+          connectFromId = null;
+          statusText.textContent = 'Drag background to pan • Scroll to zoom';
+          render();
+        } else {
+          finishConnect(String(node.id));
+        }
+      });
+
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.textContent = 'Edit';
+      editBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openEditor(node.id);
+      });
+
+      const actionsDiv = document.createElement('div');
+      actionsDiv.className = 'node-actions';
+      actionsDiv.appendChild(editBtn);
+      actionsDiv.appendChild(connectBtn);
 
       el.innerHTML = `
         <div class="node-header">
@@ -331,17 +365,14 @@
         </div>
         <div class="node-title">${escapeHtml(node.title || 'Untitled')}</div>
         <div class="node-preview">${escapeHtml(node.notes || '')}</div>
-        <div class="node-actions">
-          <button onclick="openEditor('${node.id}', event)">Edit</button>
-          ${connectBtnHtml}
-        </div>
       `;
+      el.appendChild(actionsDiv);
 
       el.addEventListener('mousedown', (e) => {
         if (e.target.tagName === 'BUTTON') return;
         e.stopPropagation();
-        if (connectFromId && connectFromId !== node.id) {
-          finishConnect(node.id);
+        if (connectFromId !== null && String(connectFromId) !== String(node.id)) {
+          finishConnect(String(node.id));
           return;
         }
         dragNode = node;
@@ -357,12 +388,13 @@
 
   function drawLines() {
     const state = getState();
-    const defs = svg.querySelector('defs').outerHTML;
-    svg.innerHTML = defs;
+    while (svg.firstChild) {
+      svg.removeChild(svg.firstChild);
+    }
 
     state.edges.forEach(edge => {
-      const from = state.nodes.find(n => n.id === edge.from);
-      const to = state.nodes.find(n => n.id === edge.to);
+      const from = state.nodes.find(n => String(n.id) === String(edge.from));
+      const to = state.nodes.find(n => String(n.id) === String(edge.to));
       if (!from || !to) return;
 
       const x1 = from.x + 95, y1 = from.y + 55;
@@ -372,10 +404,17 @@
       const path = document.createElementNS('http://w3.org', 'path');
       path.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
       path.setAttribute('stroke', '#000000');
-      path.setAttribute('stroke-width', '2');
+      path.setAttribute('stroke-width', '2.5');
       path.setAttribute('fill', 'none');
-      path.setAttribute('marker-end', 'url(#arrow)');
       svg.appendChild(path);
+
+      // Draw a solid black dot at the destination end so direction is always clear
+      const dot = document.createElementNS('http://w3.org', 'circle');
+      dot.setAttribute('cx', x2);
+      dot.setAttribute('cy', y2);
+      dot.setAttribute('r', '5');
+      dot.setAttribute('fill', '#000000');
+      svg.appendChild(dot);
     });
   }
 
@@ -407,7 +446,7 @@
 
   function addNode() {
     const state = getState();
-    const id = Date.now().toString();
+    const id = String(Date.now());
     const newNode = {
       id,
       tag: 'NEW',
@@ -422,26 +461,11 @@
     openEditor(id);
   }
 
-  function handleConnectClick(id, e) {
-    e.stopPropagation();
-    if (!connectFromId) {
-      connectFromId = id;
-      statusText.textContent = 'Click "Link Here" on any box to draw the line...';
-      render();
-    } else if (connectFromId === id) {
-      connectFromId = null;
-      statusText.textContent = 'Drag background to pan • Scroll to zoom';
-      render();
-    } else {
-      finishConnect(id);
-    }
-  }
-
   function finishConnect(toId) {
     const state = getState();
-    const exists = state.edges.some(edge => edge.from === connectFromId && edge.to === toId);
+    const exists = state.edges.some(edge => String(edge.from) === String(connectFromId) && String(edge.to) === String(toId));
     if (!exists) {
-      state.edges.push({ from: connectFromId, to: toId });
+      state.edges.push({ from: String(connectFromId), to: String(toId) });
       saveStorage();
     }
     connectFromId = null;
@@ -449,11 +473,10 @@
     render();
   }
 
-  function openEditor(id, e) {
-    if (e) e.stopPropagation();
+  function openEditor(id) {
     const state = getState();
-    activeNodeId = id;
-    const node = state.nodes.find(n => n.id === id);
+    activeNodeId = String(id);
+    const node = state.nodes.find(n => String(n.id) === String(id));
     if (!node) return;
 
     document.getElementById('editTag').value = node.tag;
@@ -470,7 +493,7 @@
 
   function updateCurrentNode() {
     const state = getState();
-    const node = state.nodes.find(n => n.id === activeNodeId);
+    const node = state.nodes.find(n => String(n.id) === String(activeNodeId));
     if (!node) return;
     node.tag = document.getElementById('editTag').value;
     node.title = document.getElementById('editTitle').value;
@@ -483,19 +506,19 @@
     const state = getState();
     const list = document.getElementById('editConnections');
     list.innerHTML = '';
-    const outgoing = state.edges.filter(e => e.from === activeNodeId);
+    const outgoing = state.edges.filter(e => String(e.from) === String(activeNodeId));
     if (outgoing.length === 0) {
       list.innerHTML = '<div style="font-size:12px; color:#52525b;">No outgoing lines yet.</div>';
       return;
     }
     outgoing.forEach(edge => {
-      const target = state.nodes.find(n => n.id === edge.to);
+      const target = state.nodes.find(n => String(n.id) === String(edge.to));
       if (!target) return;
       const item = document.createElement('div');
       item.className = 'conn-item';
       item.innerHTML = `
         <span>→ <strong>${escapeHtml(target.tag)}</strong>: ${escapeHtml(target.title)}</span>
-        <button style="padding:2px 8px;" onclick="removeEdge('${edge.from}', '${edge.to}')">×</button>
+        <button type="button" style="padding:2px 8px;" onclick="removeEdge('${edge.from}', '${edge.to}')">×</button>
       `;
       list.appendChild(item);
     });
@@ -503,7 +526,7 @@
 
   function removeEdge(from, to) {
     const state = getState();
-    state.edges = state.edges.filter(e => !(e.from === from && e.to === to));
+    state.edges = state.edges.filter(e => !(String(e.from) === String(from) && String(e.to) === String(to)));
     saveStorage();
     renderConnectionsList();
     render();
@@ -512,8 +535,8 @@
   function deleteCurrentNode() {
     if (!activeNodeId) return;
     const state = getState();
-    state.nodes = state.nodes.filter(n => n.id !== activeNodeId);
-    state.edges = state.edges.filter(e => e.from !== activeNodeId && e.to !== activeNodeId);
+    state.nodes = state.nodes.filter(n => String(n.id) !== String(activeNodeId));
+    state.edges = state.edges.filter(e => String(e.from) !== String(activeNodeId) && String(e.to) !== String(activeNodeId));
     saveStorage();
     closeEditor();
     render();
