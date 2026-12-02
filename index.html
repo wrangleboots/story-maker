@@ -6,36 +6,36 @@
 <title>Story Branch Mapper</title>
 <style>
   * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-  body { margin: 0; overflow: hidden; background: #141416; color: #f4f4f5; }
+  body { margin: 0; overflow: hidden; background: #ffffff; color: #18181b; }
   
   /* Top Toolbar */
   #toolbar {
     position: fixed; top: 0; left: 0; right: 0; height: 54px;
-    background: #1f1f23; border-bottom: 1px solid #323238;
+    background: #f4f4f5; border-bottom: 1px solid #d4d4d8;
     display: flex; align-items: center; padding: 0 16px; gap: 8px; z-index: 100;
   }
   button, select {
-    background: #2c2c32; color: #fff; border: 1px solid #45454f;
+    background: #ffffff; color: #18181b; border: 1px solid #a1a1aa;
     padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500;
   }
-  button:hover, select:hover { background: #3f3f46; }
-  button.primary { background: #2563eb; border-color: #3b82f6; }
+  button:hover, select:hover { background: #e4e4e7; }
+  button.primary { background: #2563eb; border-color: #1d4ed8; color: #ffffff; }
   button.primary:hover { background: #1d4ed8; }
-  button.danger { background: #991b1b; border-color: #b91c1c; }
-  button.danger:hover { background: #7f1d1d; }
+  button.danger { background: #dc2626; border-color: #b91c1c; color: #ffffff; }
+  button.danger:hover { background: #b91c1c; }
   
-  .divider { width: 1px; height: 24px; background: #323238; margin: 0 4px; }
+  .divider { width: 1px; height: 24px; background: #d4d4d8; margin: 0 4px; }
   .project-group { display: flex; align-items: center; gap: 6px; }
   select#projectSelect { max-width: 180px; }
 
   .zoom-group { display: flex; align-items: center; gap: 4px; }
-  #zoomLabel { font-size: 13px; min-width: 44px; text-align: center; color: #e4e4e7; }
-  .hint { font-size: 13px; color: #8e8e98; margin-left: auto; }
+  #zoomLabel { font-size: 13px; min-width: 44px; text-align: center; color: #3f3f46; font-weight: 500; }
+  .hint { font-size: 13px; color: #71717a; margin-left: auto; }
 
-  /* Blank Viewport & Zoomable Board */
+  /* Blank White Viewport & Zoomable Board */
   #viewport {
     position: absolute; top: 54px; left: 0; right: 0; bottom: 0;
-    overflow: hidden; cursor: grab; background: #141416;
+    overflow: hidden; cursor: grab; background: #ffffff;
   }
   #viewport:active { cursor: grabbing; }
   #board {
@@ -46,40 +46,41 @@
 
   /* Neat Outlined Story Tack Cards */
   .node {
-    position: absolute; width: 190px; background: #1c1c20;
-    border: 1.5px solid #71717a; border-radius: 4px; padding: 10px;
-    cursor: grab; user-select: none;
+    position: absolute; width: 190px; background: #ffffff;
+    border: 1.5px solid #27272a; border-radius: 4px; padding: 10px;
+    cursor: grab; user-select: none; box-shadow: 0 2px 6px rgba(0,0,0,0.06);
   }
-  .node:hover { border-color: #a1a1aa; }
+  .node:hover { border-color: #2563eb; }
   .node:active { cursor: grabbing; }
-  .node.connecting-source { border: 2px solid #f59e0b; }
+  .node.connecting-source { border: 2px solid #d97706; background: #fffbeb; }
   .node-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .node-tag {
-    border: 1px solid #52525b; color: #93c5fd; font-weight: 700; font-size: 11px;
+    border: 1px solid #93c5fd; background: #eff6ff; color: #1d4ed8; font-weight: 700; font-size: 11px;
     padding: 2px 6px; border-radius: 3px; letter-spacing: 0.5px;
   }
-  .node-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; word-wrap: break-word; }
-  .node-preview { font-size: 12px; color: #9ca3af; max-height: 36px; overflow: hidden; margin-bottom: 8px; }
+  .node-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; word-wrap: break-word; color: #18181b; }
+  .node-preview { font-size: 12px; color: #52525b; max-height: 36px; overflow: hidden; margin-bottom: 8px; }
   .node-actions { display: flex; gap: 6px; }
-  .node-actions button { flex: 1; padding: 4px 6px; font-size: 12px; border-radius: 4px; }
+  .node-actions button { flex: 1; padding: 4px 6px; font-size: 12px; border-radius: 4px; background: #f4f4f5; border-color: #d4d4d8; }
+  .node-actions button:hover { background: #e4e4e7; }
 
   /* Side Editor Panel */
   #editor {
     position: fixed; top: 54px; right: -420px; width: 400px; bottom: 0;
-    background: #1f1f23; border-left: 1px solid #323238; padding: 20px;
+    background: #f8fafc; border-left: 1px solid #d4d4d8; padding: 20px;
     display: flex; flex-direction: column; gap: 12px; transition: right 0.2s ease; z-index: 90;
   }
   #editor.open { right: 0; }
-  label { font-size: 12px; font-weight: 600; color: #a1a1aa; text-transform: uppercase; }
+  label { font-size: 12px; font-weight: 600; color: #52525b; text-transform: uppercase; }
   input, textarea {
-    width: 100%; background: #141416; border: 1px solid #3f3f46; color: #fff;
+    width: 100%; background: #ffffff; border: 1px solid #a1a1aa; color: #18181b;
     padding: 10px; border-radius: 4px; font-size: 14px;
   }
   textarea { flex: 1; resize: none; line-height: 1.5; }
   .conn-list { max-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
   .conn-item {
     display: flex; justify-content: space-between; align-items: center;
-    background: #141416; border: 1px solid #2c2c32; padding: 6px 10px; border-radius: 4px; font-size: 13px;
+    background: #ffffff; border: 1px solid #d4d4d8; padding: 6px 10px; border-radius: 4px; font-size: 13px;
   }
 </style>
 </head>
@@ -117,7 +118,7 @@
     <svg id="lines">
       <defs>
         <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="#71717a" />
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#52525b" />
         </marker>
       </defs>
     </svg>
@@ -358,7 +359,7 @@
 
       const path = document.createElementNS('http://w3.org', 'path');
       path.setAttribute('d', `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`);
-      path.setAttribute('stroke', '#71717a');
+      path.setAttribute('stroke', '#52525b');
       path.setAttribute('stroke-width', '2');
       path.setAttribute('fill', 'none');
       path.setAttribute('marker-end', 'url(#arrow)');
