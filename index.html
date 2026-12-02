@@ -36,16 +36,16 @@
   #board {
     position: absolute; top: 0; left: 0;
     width: 8000px; height: 8000px;
-    transform-origin: 0 0; background: #ffffff;
+    transform-origin: 0 0; background: transparent;
   }
   #lineCanvas {
     position: absolute; top: 0; left: 0;
-    pointer-events: none; z-index: 1;
+    pointer-events: none; z-index: 10;
   }
   .node {
     position: absolute; width: 190px; background: #ffffff;
     border: 2px solid #000000; border-radius: 3px;
-    padding: 10px; cursor: grab; user-select: none; z-index: 2;
+    padding: 10px; cursor: grab; user-select: none; z-index: 5;
   }
   .node.drop-hover { border: 3px solid #2563eb; background: #eff6ff; }
   .connect-handle {
@@ -53,7 +53,7 @@
     transform: translateY(-50%); width: 16px; height: 16px;
     border-radius: 50%; background: #000000;
     border: 2px solid #ffffff; box-shadow: 0 0 0 1.5px #000;
-    cursor: crosshair; z-index: 5;
+    cursor: crosshair; z-index: 15;
   }
   .node-tag {
     display: inline-block; border: 1.5px solid #000000;
@@ -113,7 +113,7 @@
   <span id="zoomLabel">100%</span>
   <button type="button" onclick="changeZoom(0.15)">+</button>
   <button type="button" onclick="resetView()">Reset</button>
-  <span class="hint">Drag right-edge dot to connect</span>
+  <span class="hint">Drag black dot on right of box to draw line</span>
 </div>
 
 <div id="viewport">
